@@ -1,0 +1,6 @@
+matplotlib
+dotenv
+web3
+pandas
+numpy
+
