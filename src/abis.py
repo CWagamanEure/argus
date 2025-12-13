@@ -34,3 +34,25 @@ ABI_OBSERVE = [{
 
 
 
+ABI_ERC20_META = [
+    {"name": "decimals", "type": "function", "stateMutability": "view", "inputs": [], "outputs": [{"type": "uint8"}]},
+    {"name": "symbol",   "type": "function", "stateMutability": "view", "inputs": [], "outputs": [{"type": "string"}]},
+]
+
+ABI_FEE = [{"name":"fee","type":"function","stateMutability":"view","inputs":[],"outputs":[{"type":"uint24"}]}]
+
+ABI_SWAP = [{
+  "anonymous": False,
+  "name": "Swap",
+  "type": "event",
+  "inputs": [
+    {"indexed": True,  "name": "sender",      "type": "address"},
+    {"indexed": True,  "name": "recipient",   "type": "address"},
+    {"indexed": False, "name": "amount0",     "type": "int256"},
+    {"indexed": False, "name": "amount1",     "type": "int256"},
+    {"indexed": False, "name": "sqrtPriceX96","type": "uint160"},
+    {"indexed": False, "name": "liquidity",   "type": "uint128"},
+    {"indexed": False, "name": "tick",        "type": "int24"},
+  ],
+}]
+

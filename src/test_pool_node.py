@@ -1,27 +1,40 @@
 from pool_node import PoolNode
-from abis import ABI_POOL_TOKENS  
-import os 
+import os
 from dotenv import load_dotenv
 import asyncio
+import contextlib
+
 load_dotenv()
-
 RPC = os.getenv("MAINNET_RPC")
-
-
+POOL = "0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640"
 
 async def main():
-    node = PoolNode(RPC, "Mainnet", "0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640")
+    q = asyncio.Queue()
+    node = PoolNode(RPC, "Mainnet", POOL)
     await node.connect()
+    swap_task = asyncio.create_task(node.run_swaps(q))
+
     try:
-        t0 = await node.token0()
-        erc0 = node.getErc(t0)
-        sym0 = await erc0.functions.symbol().call()
-        dec0 = await erc0.functions.decimals().call()
-        print(t0, sym0, dec0)
-        print( await node.isStable(t0))
-        print(f"Tick: {await node.tick()}")
-        print(f"Price: {await node.sqrtPriceX96()}" )
+        while True:
+            ev = await q.get()
+            args = ev["args"]
+
+
+            print(
+                "Swap!",
+                "ts=", ev["ts"],
+                "block=", ev["blockNumber"],
+                "amount0=", args["amount0"],
+                "amount1=", args["amount1"],
+                "tick=", args["tick"],
+                "sqrtPriceX96=", args["sqrtPriceX96"],
+            )
+    except (asyncio.CancelledError, KeyboardInterrupt):
+        pass
     finally:
+        swap_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await swap_task
         await node.close()
 
 if __name__ == "__main__":

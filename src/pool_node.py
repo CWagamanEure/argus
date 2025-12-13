@@ -1,6 +1,7 @@
-from abis import ABI_POOL_TOKENS, ABI_OBSERVE, ABI_SLOT0 
-from web3 import AsyncWeb3
+from abis import ABI_POOL_TOKENS, ABI_OBSERVE, ABI_SLOT0, ABI_ERC20_META, ABI_FEE, ABI_SWAP 
+from web3 import AsyncWeb3 
 from web3.providers.persistent import WebSocketProvider
+from web3.utils.subscriptions import LogsSubscriptionContext, LogsSubscription
 from web3 import Web3
 
 class PoolNode: 
@@ -8,9 +9,10 @@ class PoolNode:
         self.chain = chain
         self.provider = WebSocketProvider(wss_rpc)
         self.w3 = AsyncWeb3(self.provider)
+        self._block_ts_cache = {}
 
         self.pool_addr = Web3.to_checksum_address(pool_addr)
-        self.pool = self.w3.eth.contract(address=Web3.to_checksum_address(self.pool_addr), abi= ABI_POOL_TOKENS + ABI_SLOT0 + ABI_OBSERVE)
+        self.pool = self.w3.eth.contract(address=self.pool_addr, abi= ABI_POOL_TOKENS + ABI_SLOT0 + ABI_OBSERVE + ABI_FEE + ABI_SWAP)
 
 
     # ======================== Websocket =======================================
@@ -29,10 +31,6 @@ class PoolNode:
 
     # gets ERC web3 object
     def getErc(self, token):
-        ABI_ERC20_META = [
-            {"name": "decimals", "type": "function", "stateMutability": "view", "inputs": [], "outputs": [{"type": "uint8"}]},
-            {"name": "symbol",   "type": "function", "stateMutability": "view", "inputs": [], "outputs": [{"type": "string"}]},
-        ]
         token_addr = Web3.to_checksum_address(token)
         return self.w3.eth.contract(address=token_addr, abi=ABI_ERC20_META)
     
@@ -53,19 +51,80 @@ class PoolNode:
     async def slot0(self):
         return await self.pool.functions.slot0().call()
 
+    # current pool price
     async def sqrtPriceX96(self):
         s0 = await self.slot0()
         return int(s0[0])
 
+    # current pool tick
     async def tick(self):
         s0 = await self.slot0()
         return int(s0[1])
+    
+    # For some reason always returning 0, maybe rounding issue, not sure
+    async def feeProtocol(self):
+        return int(await self.pool.functions.fee().call())
 
 
+    # Need to implement fetcher for tickCumulatives (time weighted average tick)
 
+    # Need to implement fetcher for secondsPerLIquidityCumulative (depth of pool)
 
+    #===================== Swap subscriber========================================
 
+    # gets ts from block number cache, queries it if not existing
+    async def _get_block_ts(self, block_number):
+        ts = self._block_ts_cache.get(block_number)
+        if ts is None:
+            block = await self.w3.eth.get_block(block_number)
+            ts = int(block["timestamp"])
+            self._block_ts_cache[block_number] = ts
+        return ts
+
+    async def _swap_handler(self, ctx):
+        try:
+            log = ctx.result
+
+            block = int(log["blockNumber"])
+            ts = await self._get_block_ts(block)
+
+            swap_event = ctx.swap_event
+            decoded = swap_event.process_log(log)
+
+            args = decoded["args"]
+
+            await ctx.queue.put({
+                "ts": ts,
+                    "blockNumber": block,
+                    "txHash": log["transactionHash"].hex(),
+                    "logIndex": int(log["logIndex"]),
+                    "args": args,
+            })
+            
+        except Exception as e:
+            print("SWAP HANDLER ERROR:", repr(e))
+            print("RAW LOG WAS:", ctx.result)
+
+    async def _raw_log_handler(self, ctx):
+        print("POOL LOG: ", ctx.result)
+
+    async def run_swaps(self, out_queue ):
+        swap_event = self.pool.events.Swap()
+
+        sub = LogsSubscription(
+            label=f"swaps:{self.pool_addr}",
+            address=self.pool_addr,
+            topics=[swap_event.topic],
+            handler=self._swap_handler,
+            handler_context={"swap_event": swap_event, "queue": out_queue},
+        )
+
+        await self.w3.subscription_manager.subscribe([sub])
+        await self.w3.subscription_manager.handle_subscriptions(run_forever=True)
         
+
+
+    
 
 
 
