@@ -29,7 +29,7 @@ async def main():
         exc = swap_task.exception()
         raise exc if exc else RuntimeError("swap_task stopped without exception")
 
-    metrics = PoolMetrics(node, candle_sec=60)
+    metrics = PoolMetrics(node)
     await metrics.init()
 
     print(f"token0={metrics.sym0} dec0={metrics.dec0} stable0={metrics.token0_is_stable}")

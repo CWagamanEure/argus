@@ -1,5 +1,7 @@
 from abis import ABI_POOL_TOKENS, ABI_OBSERVE, ABI_SLOT0, ABI_ERC20_META, ABI_FEE, ABI_SWAP 
 from web3 import AsyncWeb3 
+import asyncio
+import websockets
 from web3.providers.persistent import WebSocketProvider
 from web3.utils.subscriptions import LogsSubscriptionContext, LogsSubscription
 from web3 import Web3
@@ -7,7 +9,14 @@ from web3 import Web3
 class PoolNode: 
     def __init__(self, wss_rpc, chain, pool_addr ):
         self.chain = chain
-        self.provider = WebSocketProvider(wss_rpc)
+        self.provider = WebSocketProvider(wss_rpc, websocket_kwargs={
+            "ping_interval": 20,  
+            "ping_timeout": 20,   
+            "close_timeout": 10,
+        }, 
+                                          request_timeout=120.0, subscription_response_queue_size=5000,
+            max_connection_retries=10,
+            silence_listener_task_exceptions=False,)
         self.w3 = AsyncWeb3(self.provider)
         self._block_ts_cache = {}
 
@@ -111,16 +120,21 @@ class PoolNode:
     async def run_swaps(self, out_queue ):
         swap_event = self.pool.events.Swap()
 
+        try:
+            await self.w3.subscription_manager.unsubscribe_all()
+        except Exception:
+            pass
+
         sub = LogsSubscription(
-            label=f"swaps:{self.pool_addr}",
-            address=self.pool_addr,
-            topics=[swap_event.topic],
-            handler=self._swap_handler,
-            handler_context={"swap_event": swap_event, "queue": out_queue},
-        )
+        address=self.pool_addr,
+        topics=[swap_event.topic],
+        handler=self._swap_handler,
+        handler_context={"swap_event": swap_event, "queue": out_queue},
+    )
 
         await self.w3.subscription_manager.subscribe([sub])
         await self.w3.subscription_manager.handle_subscriptions(run_forever=True)
+
         
 
 
