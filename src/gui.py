@@ -8,6 +8,7 @@ from collections import deque
 import numpy as np
 from datetime import datetime
 from regime_hmm import HMMRegime
+from cex_node import CexNode, Quote, composite_mid
 
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -92,6 +93,17 @@ class MarketDashboard:
         # pool info (title label)
         self.pair_label: str | None = None
 
+        self.cex_quotes = {}
+        self.cex_primary_var = tk.StringVar(value="composite")
+        self.basis_label = None
+
+        # CEX and DEX prices used for markout and other calcs
+        self.last_dex_px = None
+        self.last_cex_px = None
+        self.last_cex_venue = None 
+        self.last_cex_ts = None 
+        self.current_basis = 0
+
         # Build UI
         self.setup_ui()
         self.setup_chart()
@@ -168,9 +180,21 @@ class MarketDashboard:
         control = ttk.LabelFrame(main, text="Control Panel", padding="10")
         control.grid(row=1, column=0, sticky="ew", pady=(0, 15))
 
-        # Make columns expandable for the long entry fields
-        control.columnconfigure(1, weight=1)
-        control.columnconfigure(6, weight=1)
+        control.columnconfigure(1, weight=0)  # chain dd
+        control.columnconfigure(3, weight=0)  # bar sec entry
+        control.columnconfigure(5, weight=0)  # max bars entry
+        control.columnconfigure(7, weight=1)  # <-- CEX ref widget can expand
+        control.columnconfigure(8, weight=1)  # <-- spacer column pushes buttons right
+
+        ttk.Label(control, text="CEX Ref:").grid(row=0, column=6, sticky="w", padx=(12,8), pady=4)
+        self.cex_ref_dd = ttk.Combobox(
+            control,
+            textvariable=self.cex_primary_var,
+            values=["composite", "coinbase", "binance_us"],
+            state="readonly",
+            width=18,
+        )
+        self.cex_ref_dd.grid(row=0, column=7, sticky="ew", pady=4)
 
 
         self.chain_var = tk.StringVar(value="base")
@@ -191,7 +215,7 @@ class MarketDashboard:
         self.bar_entry.grid(row=0, column=3, sticky="w", pady=4)
 
         btns = ttk.Frame(control)
-        btns.grid(row=0, column=7, rowspan=2, sticky="e", padx=(12, 0))
+        btns.grid(row=0, column=9, rowspan=2, sticky="e", padx=(12, 0))
 
         self.start_btn = ttk.Button(btns, text="▶ Start", command=self.start_stream)
         self.start_btn.pack(side="top", fill="x", pady=(0, 6))
@@ -220,6 +244,18 @@ class MarketDashboard:
         price_frame = ttk.Frame(main)
         price_frame.grid(row=3, column=0, sticky="ew", pady=(10, 0))
 
+        ttk.Label(price_frame, text="CEX:", font=("Segoe UI", 10)).pack(side="left", padx=(24, 0))
+        self.cex_price_label = tk.Label(
+            price_frame,
+            text="---.--",
+            font=("JetBrains Mono", 16, "bold"),
+            bg="#0d1117",
+            fg="#ffa657",
+        )
+        self.cex_price_label.pack(side="left", padx=(8, 0))
+
+
+        # Last price label
         ttk.Label(price_frame, text="Last Price:", font=("Segoe UI", 10)).pack(side="left")
         self.price_label = tk.Label(
             price_frame,
@@ -230,6 +266,18 @@ class MarketDashboard:
         )
         self.price_label.pack(side="left", padx=(8, 0))
 
+        # Basis cex label 
+        self.basis_label = tk.Label(
+            price_frame,
+            text=f"Basis: {self.current_basis} bps",
+            font=("JetBrains Mono", 12, "bold"),
+            bg="#0d1117",
+            fg="#8b949e",
+        )
+        self.basis_label.pack(side="left", padx=(16, 0))
+
+
+        #meta label
         self.meta_label = tk.Label(
             price_frame,
             text="",
@@ -348,7 +396,7 @@ class MarketDashboard:
 
         label = self.pair_label or self.pool_var.get().strip()
         self.ax.set_title(
-            f"{label} | Shown: {len(bars)} | Total closed: {self.total_candles}",
+            f"{label} | Shown: {len(bars) } | Total closed: {self.total_candles}",
             color="#c9d1d9",
             fontsize=12,
             fontweight="bold",
@@ -464,12 +512,11 @@ class MarketDashboard:
             self.ui_queue.put({"type": "stopped"})
             return
 
+
         # ---- Regime model (online HMM over bar volatility) ----
         hmm = HMMRegime(n_states=3, sticky=0.97)
         vol_hist = deque(maxlen=600)     # keep recent vol history
         CALIBRATE_AFTER = 60             # wait for ~60 closed bars before calibrating
-# ------------------------------------------------------
-
 
         self.ui_queue.put(
             {
@@ -485,11 +532,19 @@ class MarketDashboard:
         swap_q = asyncio.Queue(maxsize=5000)
         swap_task = asyncio.create_task(node.run_swaps(swap_q))
 
+        #======== CEX task=====================
+        cex_q = asyncio.Queue(maxsize=2000)
+        cex = CexNode(metrics.sym0, metrics.sym1)
+        cex_task = asyncio.create_task(cex.run(cex_q, self.stop_event))
+
         # Backend candle state (TIME-BASED)
         lock = asyncio.Lock()
         last_px: float | None = None
         last_trade_ts: int | None = None
         last_trade_block: int | None = None
+
+
+
 
         def new_candle(bucket_ts: int, px: float) -> dict:
             return {"t": bucket_ts, "o": px, "h": px, "l": px, "c": px, "n": 0, "vol0": 0.0, "vol1": 0.0}
@@ -642,8 +697,22 @@ class MarketDashboard:
         SNAPSHOT_EVERY = 0.20  # ~5 fps max
         last_snapshot_t = 0.0
 
+        #============== Helper for cex drain ===============
+        def drain_cex():
+            try:
+                while True:
+                    m = cex_q.get_nowait()
+                    print("CEX MSG", m)
+                    self.ui_queue.put(m)
+            except asyncio.QueueEmpty:
+                pass
+
+        #============================================================
+        #========== MAIN LOOP=======================================
+        #============================================================
         try:
             while not self.stop_event.is_set():
+                drain_cex()
                 try:
                     ev = await asyncio.wait_for(swap_q.get(), timeout=1.0)
                 except asyncio.TimeoutError:
@@ -651,6 +720,7 @@ class MarketDashboard:
 
                 async with lock:
                     await apply_swap_to_current(ev)
+                    drain_cex()
 
                     nowm = time.monotonic()
                     if metrics._cur is not None and (nowm - last_snapshot_t) >= SNAPSHOT_EVERY:
@@ -678,10 +748,47 @@ class MarketDashboard:
             with contextlib.suppress(asyncio.CancelledError):
                 await swap_task
 
+            cex_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await cex_task
+
             with contextlib.suppress(Exception):
                 await node.close()
 
             self.ui_queue.put({"type": "stopped"})
+
+    def _update_cex_and_basis_labels(self):
+        """
+        computes the current basis and updates the labels
+        """
+        ref_choice = self.cex_primary_var.get()
+
+        ref_mid = None
+        ref_venue= None
+
+        if ref_choice == "composite":
+            ref_mid = composite_mid(self.cex_quotes, max_age_s=3.0)
+            ref_venue="composite"
+        else:
+            q = self.cex_quotes.get(ref_choice)
+            if q and (time.time() - float(q.ts)) <= 3.0:
+                ref_mid = float(q.mid)
+                ref_venue = ref_choice
+
+        if ref_mid is not None and ref_mid > 0:
+            self.cex_price_label.config(text=f"{ref_mid:.2f} ({ref_venue})")
+            self.last_cex_px = ref_mid
+        else:
+            self.cex_price_label.config(text="---.--")
+            self.last_cex_px = None
+
+        dex = self.last_dex_px
+        if dex is not None and ref_mid is not None and ref_mid > 0:
+            basis_bps = (float(dex) / float(ref_mid)-1.0) * 10_000
+            self.basis_label.config(text=f"Basis: {basis_bps:+.1f} bps")
+        else:
+            self.basis_label.config(text="Basis: -- bps")
+
 
     # ---------------------- UI MESSAGE PUMP ----------------------
     def poll_ui_queue(self):
@@ -711,12 +818,15 @@ class MarketDashboard:
                     p = msg.get("price")
                     ts = msg.get("ts")
                     if p is not None:
+                        self.last_dex_px = float(p)
                         if ts is not None:
                             ts_str = datetime.fromtimestamp(int(ts)).strftime("%H:%M:%S")
                             self.price_label.config(text=f"{p:,.2f}  ({ts_str})")
                         else:
                             self.price_label.config(text=f"{p:,.2f}")
 
+
+                    self._update_cex_and_basis_labels()
                     self.draw_chart()
 
                 elif t == "candle":
@@ -734,6 +844,23 @@ class MarketDashboard:
                     self.start_btn.config(state="normal")
                     self.stop_btn.config(state="disabled")
                     self.status_indicator.config(text="● DISCONNECTED", fg="#f85149")
+
+                elif t == "cex":
+                    ex = msg.get("ex") or msg.get("venue")
+                    if not ex:
+                        continue
+                    q = Quote(
+                        ex=ex,
+                        bid=float(msg["bid"]),
+                        ask=float(msg["ask"]),
+                        mid=float(msg["mid"]),
+                        ts=float(msg["ts"]),
+                    )
+                    self.cex_quotes[ex] = q
+                    self.last_cex_px = q.mid
+                    self.last_cex_venue = ex
+                    self.last_cex_ts = q.ts
+                    self._update_cex_and_basis_labels()
 
         except queue.Empty:
             pass
