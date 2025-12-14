@@ -1,0 +1,15 @@
+[project]
+name = "argus"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "web3",
+  "websockets",
+  "python-dotenv",
+  "matplotlib",
+  "numpy",
+]
+
+[project.scripts]
+argus = "gui:main"
+
