@@ -62,7 +62,8 @@ class CexNode:
     """
     def __init__(self, sym0, sym1):
         self.base, self.quote = infer_cex_pair(sym0, sym1)
-        self.coinbase_product = f"{self.base}-{self.quote}"
+        cb_quote = "USD" if self.quote == "USDC" else self.quote
+        self.coinbase_product = f"{self.base}-{cb_quote}"
         self.coinbase_ws = "wss://ws-feed.exchange.coinbase.com"
 
         self.binance_symbol = f"{self.base}{self.quote}".lower()
@@ -99,7 +100,9 @@ class CexNode:
                         msg = json.loads(await ws.recv())
                         if msg.get("type") != "ticker":
                             continue
-
+                        if msg.get("type") == "error":
+                            print("COINBASE:", msg)
+                            break
                         bid = msg.get("best_bid")
                         ask = msg.get("best_ask")
                         if bid is None or ask is None:
@@ -115,7 +118,7 @@ class CexNode:
                             "bid": bid,
                             "ask": ask,
                             "mid": mid,
-                            "ts": int(time.time()),
+                            "ts": time.time(),
                             "base": self.base,
                             "quote": self.quote,
                         })
@@ -139,6 +142,11 @@ class CexNode:
                     backoff = 1
                     while not stop_event.is_set():
                         msg = json.loads(await ws.recv())
+
+                        # check for error
+                        if msg.get("type") == "error":
+                            print("BINANCE:", msg)
+                            break
                         bid = msg.get("b")
                         ask = msg.get("a")
                         if bid is None or ask is None:
@@ -154,7 +162,7 @@ class CexNode:
                             "bid": bid,
                             "ask": ask,
                             "mid": mid,
-                            "ts": int(time.time()),
+                            "ts": time.time(),
                             "base": self.base,
                             "quote": self.quote,
                         })

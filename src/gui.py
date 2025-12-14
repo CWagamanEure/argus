@@ -537,6 +537,16 @@ class MarketDashboard:
         cex = CexNode(metrics.sym0, metrics.sym1)
         cex_task = asyncio.create_task(cex.run(cex_q, self.stop_event))
 
+
+        async def cex_forwarder():
+            while not self.stop_event.is_set():
+                try:
+                    m = await asyncio.wait_for(cex_q.get(), timeout=1.0)
+                except asyncio.TimeoutError:
+                    continue
+                self.ui_queue.put(m)
+        cex_fwd_task = asyncio.create_task(cex_forwarder())
+
         # Backend candle state (TIME-BASED)
         lock = asyncio.Lock()
         last_px: float | None = None
@@ -697,22 +707,12 @@ class MarketDashboard:
         SNAPSHOT_EVERY = 0.20  # ~5 fps max
         last_snapshot_t = 0.0
 
-        #============== Helper for cex drain ===============
-        def drain_cex():
-            try:
-                while True:
-                    m = cex_q.get_nowait()
-                    print("CEX MSG", m)
-                    self.ui_queue.put(m)
-            except asyncio.QueueEmpty:
-                pass
 
         #============================================================
         #========== MAIN LOOP=======================================
         #============================================================
         try:
             while not self.stop_event.is_set():
-                drain_cex()
                 try:
                     ev = await asyncio.wait_for(swap_q.get(), timeout=1.0)
                 except asyncio.TimeoutError:
@@ -720,7 +720,6 @@ class MarketDashboard:
 
                 async with lock:
                     await apply_swap_to_current(ev)
-                    drain_cex()
 
                     nowm = time.monotonic()
                     if metrics._cur is not None and (nowm - last_snapshot_t) >= SNAPSHOT_EVERY:
@@ -751,6 +750,10 @@ class MarketDashboard:
             cex_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await cex_task
+
+            cex_fwd_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await cex_fwd_task
 
             with contextlib.suppress(Exception):
                 await node.close()
@@ -807,7 +810,7 @@ class MarketDashboard:
                 elif t == "meta":
                     self.pair_label = f"{msg['sym0']}/{msg['sym1']}"
                     self.meta_label.config(
-                        text=f"{msg['sym0']}/{msg['sym1']}  dec0={msg['dec0']} dec1={msg['dec1']}"
+                        text=f"{msg['sym0']}/{msg['sym1']}  cb={msg.get('cb_product')} bn={msg.get('bn_stream')} dec0={msg['dec0']} dec1={msg['dec1']}"
                     )
                     self.status_indicator.config(text="● STREAMING", fg="#58a6ff")
                     self.draw_chart()
