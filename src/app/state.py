@@ -3,6 +3,7 @@ from collections import deque
 import time
 from adapters.cex_node import Quote, composite_mid
 
+
 @dataclass
 class DashboardState:
     max_bars: int = 30
@@ -16,6 +17,7 @@ class DashboardState:
     cex_quotes: dict[str, Quote] = field(default_factory=dict)
     last_dex_px: float | None = None
 
+
 def compute_ref_mid(state: DashboardState, ref_choice: str, max_age_s: float = 3.0):
     """Returns (mid, venue) or (None, None)."""
     if ref_choice == "composite":
@@ -28,4 +30,3 @@ def compute_ref_mid(state: DashboardState, ref_choice: str, max_age_s: float = 3
     if (time.time() - float(q.ts)) > max_age_s:
         return None, None
     return float(q.mid), ref_choice
-

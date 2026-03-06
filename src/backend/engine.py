@@ -6,11 +6,13 @@ from adapters.pool_metrics import PoolMetrics
 from adapters.cex_node import CexNode
 from app.config import CHAIN_TO_ID, bar_vol_feature
 
+
 class MarketEngine:
     """
     backend thread + asyncio loop.
     Emits dict messages into ui_queue.
     """
+
     def __init__(self, ui_queue, stop_event):
         self.ui_queue = ui_queue
         self.stop_event = stop_event
@@ -33,7 +35,12 @@ class MarketEngine:
             cid = await node.w3.eth.chain_id
             expected = CHAIN_TO_ID.get(chain)
             if expected is not None and cid != expected:
-                self.ui_queue.put({"type": "error", "msg": f"RPC chain_id={cid}, expected {expected} for {chain}."})
+                self.ui_queue.put(
+                    {
+                        "type": "error",
+                        "msg": f"RPC chain_id={cid}, expected {expected} for {chain}.",
+                    }
+                )
                 await node.close()
                 self.ui_queue.put({"type": "stopped"})
                 return
@@ -51,7 +58,15 @@ class MarketEngine:
             return
 
         # tell UI metadata
-        self.ui_queue.put({"type": "meta", "sym0": metrics.sym0, "sym1": metrics.sym1, "dec0": metrics.dec0, "dec1": metrics.dec1})
+        self.ui_queue.put(
+            {
+                "type": "meta",
+                "sym0": metrics.sym0,
+                "sym1": metrics.sym1,
+                "dec0": metrics.dec0,
+                "dec1": metrics.dec1,
+            }
+        )
 
         # swaps task
         swap_q = asyncio.Queue(maxsize=5000)
@@ -72,7 +87,7 @@ class MarketEngine:
 
         cex_fwd_task = asyncio.create_task(cex_forwarder())
 
-        #===================================== regime model ===========================================
+        # ===================================== regime model ===========================================
         hmm = HMMRegime(n_states=3, sticky=0.97)
         # Historic vol queue
         vol_hist = deque(maxlen=600)
@@ -88,13 +103,19 @@ class MarketEngine:
             """
             Function to create new candle given buckets
             """
-            return {"t": bucket_ts, "o": px, "h": px, "l": px, "c": px, "n": 0, "vol0": 0.0, "vol1": 0.0}
-
+            return {
+                "t": bucket_ts,
+                "o": px,
+                "h": px,
+                "l": px,
+                "c": px,
+                "n": 0,
+                "vol0": 0.0,
+                "vol1": 0.0,
+            }
 
         async def seed():
-            """
-
-            """
+            """ """
             nonlocal last_px
             try:
                 s0 = await node.pool.functions.slot0().call()
@@ -106,7 +127,15 @@ class MarketEngine:
             now = int(time.time())
             bucket = now - (now % bar_sec)
             metrics._cur = new_candle(bucket, last_px)
-            self.ui_queue.put({"type": "snapshot", "cur": dict(metrics._cur), "price": last_px, "ts": now, "block": None})
+            self.ui_queue.put(
+                {
+                    "type": "snapshot",
+                    "cur": dict(metrics._cur),
+                    "price": last_px,
+                    "ts": now,
+                    "block": None,
+                }
+            )
 
         async def apply_swap(ev: dict):
             nonlocal last_px, last_trade_ts, last_trade_block
@@ -174,7 +203,15 @@ class MarketEngine:
 
                     carry = float(metrics._cur["c"])
                     metrics._cur = new_candle(next_boundary, carry)
-                    self.ui_queue.put({"type": "snapshot", "cur": dict(metrics._cur), "price": carry, "ts": int(time.time()), "block": None})
+                    self.ui_queue.put(
+                        {
+                            "type": "snapshot",
+                            "cur": dict(metrics._cur),
+                            "price": carry,
+                            "ts": int(time.time()),
+                            "block": None,
+                        }
+                    )
 
         try:
             await seed()
@@ -200,7 +237,15 @@ class MarketEngine:
                     if metrics._cur is not None and (nowm - last_snapshot_t) >= SNAPSHOT_EVERY:
                         last_snapshot_t = nowm
                         show_ts = last_trade_ts if last_trade_ts is not None else int(time.time())
-                        self.ui_queue.put({"type": "snapshot", "cur": dict(metrics._cur), "price": float(metrics._cur["c"]), "ts": show_ts, "block": last_trade_block})
+                        self.ui_queue.put(
+                            {
+                                "type": "snapshot",
+                                "cur": dict(metrics._cur),
+                                "price": float(metrics._cur["c"]),
+                                "ts": show_ts,
+                                "block": last_trade_block,
+                            }
+                        )
 
         except Exception as e:
             self.ui_queue.put({"type": "error", "msg": f"Backend crashed: {e!r}"})
@@ -212,4 +257,3 @@ class MarketEngine:
             with contextlib.suppress(Exception):
                 await node.close()
             self.ui_queue.put({"type": "stopped"})
-

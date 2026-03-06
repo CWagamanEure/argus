@@ -9,15 +9,16 @@ STABLES = {"USD", "USDC", "USDT", "DAI"}
 NORM_MAPPING = {
     "WETH": "ETH",
     "WBTC": "BTC",
-
 }
+
 
 def _norm_sym(sym):
     s = (sym or "").upper()
     if s in NORM_MAPPING:
         return NORM_MAPPING[s]
     else:
-        return s 
+        return s
+
 
 def infer_cex_pair(sym0, sym1):
     """
@@ -29,16 +30,18 @@ def infer_cex_pair(sym0, sym1):
     if b in STABLES and a not in STABLES:
         return a, b
     if a in STABLES and b not in STABLES:
-        return b,a
-    return a,b
+        return b, a
+    return a, b
+
 
 @dataclass(slots=True)
 class Quote:
     ex: str
     bid: float
-    ask:float
+    ask: float
     mid: float
-    ts: float 
+    ts: float
+
 
 def composite_mid(quotes, max_age_s):
     """
@@ -54,12 +57,14 @@ def composite_mid(quotes, max_age_s):
     mids.sort()
     return mids[len(mids) // 2]
 
+
 class CexNode:
     """
     Runs both coinbase and binanceus and emits normalized quote updates
 
     added to out_q
     """
+
     def __init__(self, sym0, sym1):
         self.base, self.quote = infer_cex_pair(sym0, sym1)
         cb_quote = "USD" if self.quote == "USDC" else self.quote
@@ -86,7 +91,9 @@ class CexNode:
             try:
                 async with websockets.connect(
                     self.coinbase_ws,
-                    ping_interval=20, ping_timeout=20, close_timeout=10,  
+                    ping_interval=20,
+                    ping_timeout=20,
+                    close_timeout=10,
                 ) as ws:
                     backoff = 1
                     sub = {
@@ -98,35 +105,36 @@ class CexNode:
 
                     while not stop_event.is_set():
                         msg = json.loads(await ws.recv())
-                        if msg.get("type") != "ticker":
-                            continue
                         if msg.get("type") == "error":
                             print("COINBASE:", msg)
                             break
+                        if msg.get("type") != "ticker":
+                            continue
                         bid = msg.get("best_bid")
                         ask = msg.get("best_ask")
                         if bid is None or ask is None:
                             continue
 
                         bid = float(bid)
-                        ask  = float(ask)
-                        mid = (bid + ask)/2.0
+                        ask = float(ask)
+                        mid = (bid + ask) / 2.0
 
-                        await out_q.put({
-                            "type": "cex",
-                            "ex": "coinbase",
-                            "bid": bid,
-                            "ask": ask,
-                            "mid": mid,
-                            "ts": time.time(),
-                            "base": self.base,
-                            "quote": self.quote,
-                        })
+                        await out_q.put(
+                            {
+                                "type": "cex",
+                                "ex": "coinbase",
+                                "bid": bid,
+                                "ask": ask,
+                                "mid": mid,
+                                "ts": time.time(),
+                                "base": self.base,
+                                "quote": self.quote,
+                            }
+                        )
 
             except Exception:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30)
-
 
     async def _run_binance_us(self, out_q, stop_event):
         backoff = 1
@@ -137,7 +145,9 @@ class CexNode:
             try:
                 async with websockets.connect(
                     url,
-                    ping_interval=20, ping_timeout=20, close_timeout=10, 
+                    ping_interval=20,
+                    ping_timeout=20,
+                    close_timeout=10,
                 ) as ws:
                     backoff = 1
                     while not stop_event.is_set():
@@ -156,21 +166,19 @@ class CexNode:
                         ask = float(ask)
                         mid = (bid + ask) / 2.0
 
-                        await out_q.put({
-                            "type": "cex",
-                            "ex": "binance_us",
-                            "bid": bid,
-                            "ask": ask,
-                            "mid": mid,
-                            "ts": time.time(),
-                            "base": self.base,
-                            "quote": self.quote,
-                        })
+                        await out_q.put(
+                            {
+                                "type": "cex",
+                                "ex": "binance_us",
+                                "bid": bid,
+                                "ask": ask,
+                                "mid": mid,
+                                "ts": time.time(),
+                                "base": self.base,
+                                "quote": self.quote,
+                            }
+                        )
 
             except Exception:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30)
-
-
-
-

@@ -17,23 +17,40 @@ Argus is a real-time trading dashboard that streams **Uniswap v3 pool swaps** (D
 ### 1) Install
 ```bash
 git clone <repo>
+cd argus
 
-python -m venv .venv
-source .venv/bin/activate
-pip install -U pip
-
-pip install -e .
+poetry install --with dev
 ```
 
 ### 2) Configure environment in .env
-- fill in your chain RPC WSS URLs for the chains you plan to run on:
-1. MAINNET_WSS=
-2. ARBITRUM_WSS=
-3. BASE_WSS=
+Fill in your chain RPC WSS URLs for the chains you plan to run on:
+1. `MAINNET_WSS=`
+2. `ARBITRUM_WSS=`
+3. `BASE_WSS=`
 
 ### 3) Run
 ```bash
-argus
-
+poetry run python -m src
 ```
 
+## Quality Checks
+
+Run tests:
+```bash
+poetry run pytest
+```
+
+Lint:
+```bash
+poetry run ruff check .
+```
+
+Format:
+```bash
+poetry run ruff format .
+```
+
+## Notes
+- `argus` launches a desktop GUI and does not print live logs to terminal.
+- Streaming starts only after clicking `Start` in the app.
+- On first launch, font cache build can take a bit before the window appears.

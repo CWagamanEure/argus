@@ -1,5 +1,6 @@
 import numpy as np
 
+
 class HMMRegime:
     """
     3-state HMM filter with Gaussian emissions on a volatility feature.
@@ -12,9 +13,8 @@ class HMMRegime:
         self.n_states = n_states
         self.min_sigma = float(min_sigma)
 
-
         # sticky transition matrix: high prob to stay in same regime
-        off = (1.0 - sticky) / (self.n_states -1)
+        off = (1.0 - sticky) / (self.n_states - 1)
         self.A = np.full((self.n_states, self.n_states), off, dtype=float)
         np.fill_diagonal(self.A, sticky)
 
@@ -26,7 +26,7 @@ class HMMRegime:
         self.mu = np.linspace(0.001, 0.01, self.n_states)
         self.sigma = np.full(self.n_states, 0.002, dtype=float)
 
-        self.calibrated= False
+        self.calibrated = False
 
         self.bg_colors = ["#2ea043", "#d29922", "#f85149"]
 
@@ -34,7 +34,7 @@ class HMMRegime:
         vols = np.asarray(vols, dtype=float)
         vols = vols[np.isfinite(vols)]
         if vols.size < self.n_states * 10:
-            return # waiting on data
+            return  # waiting on data
 
         vols_sorted = np.sort(vols)
         buckets = np.array_split(vols_sorted, self.n_states)
@@ -50,18 +50,16 @@ class HMMRegime:
         self.mu = np.array(mu, dtype=float)
         self.sigma = np.array(sigma, dtype=float)
         self.alpha = self.pi.copy()
-        self.calibrated=True
-
+        self.calibrated = True
 
     def _gaussian_liklihood(self, x):
-        x  = float(x)
+        x = float(x)
 
         sig = np.maximum(self.sigma, self.min_sigma)
         z = (x - self.mu) / sig
 
         coef = 1.0 / (np.sqrt(2.0 * np.pi) * sig)
         return coef * np.exp(-0.5 * z * z)
-
 
     def update(self, vol):
         b = self._gaussian_liklihood(vol) + 1e-18
@@ -73,9 +71,6 @@ class HMMRegime:
             post = self.pi.copy()
             s = post.sum()
 
-        self.alpha = post /s
-        state  = int(np.argmax(self.alpha))
+        self.alpha = post / s
+        state = int(np.argmax(self.alpha))
         return state, self.alpha.copy()
-
-
-

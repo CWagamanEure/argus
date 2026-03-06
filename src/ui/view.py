@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from ui.chart import CandleChart
 
+
 class DashboardView:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -26,16 +27,29 @@ class DashboardView:
         self._build_chart()
 
     def _configure_dark_theme(self):
-        bg = "#0d1117"; fg = "#c9d1d9"; accent = "#238636"; entry_bg = "#161b22"
+        bg = "#0d1117"
+        fg = "#c9d1d9"
+        accent = "#238636"
+        entry_bg = "#161b22"
         self.style.configure("TFrame", background=bg)
         self.style.configure("TLabelframe", background=bg, foreground=fg)
-        self.style.configure("TLabelframe.Label", background=bg, foreground=fg, font=("Segoe UI", 10, "bold"))
+        self.style.configure(
+            "TLabelframe.Label", background=bg, foreground=fg, font=("Segoe UI", 10, "bold")
+        )
         self.style.configure("TLabel", background=bg, foreground=fg, font=("Segoe UI", 10))
-        self.style.configure("TButton", background=accent, foreground="white", font=("Segoe UI", 9, "bold"), padding=(10, 5))
+        self.style.configure(
+            "TButton",
+            background=accent,
+            foreground="white",
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 5),
+        )
         self.style.map("TButton", background=[("active", "#2ea043"), ("disabled", "#21262d")])
         self.style.configure("TEntry", fieldbackground=entry_bg, foreground=fg, insertcolor=fg)
         self.style.configure("Accent.TButton", background="#da3633", foreground="white")
-        self.style.map("Accent.TButton", background=[("active", "#f85149"), ("disabled", "#21262d")])
+        self.style.map(
+            "Accent.TButton", background=[("active", "#f85149"), ("disabled", "#21262d")]
+        )
 
     def _build_ui(self):
         main = ttk.Frame(self.root, padding="15")
@@ -57,9 +71,9 @@ class DashboardView:
         )
         title.pack(side="left")
 
-        self.status_indicator = tk.Label(header, text="● DISCONNECTED",
-                                         font=("Segoe UI", 10, "bold"),
-                                         bg="#0d1117", fg="#f85149")
+        self.status_indicator = tk.Label(
+            header, text="● DISCONNECTED", font=("Segoe UI", 10, "bold"), bg="#0d1117", fg="#f85149"
+        )
         self.status_indicator.pack(side="right", padx=10)
 
         # control panel
@@ -73,25 +87,36 @@ class DashboardView:
         control.columnconfigure(7, weight=1)  # cex ref expands
         control.columnconfigure(8, weight=1)  # spacer pushes buttons right
 
-
         ttk.Label(control, text="Chain:").grid(row=0, column=0, sticky="w")
-        ttk.Combobox(control, textvariable=self.chain_var,
-                     values=["mainnet", "base", "arbitrum", "polygon"],
-                     state="readonly", width=10).grid(row=0, column=1, sticky="w")
+        ttk.Combobox(
+            control,
+            textvariable=self.chain_var,
+            values=["mainnet", "base", "arbitrum", "polygon"],
+            state="readonly",
+            width=10,
+        ).grid(row=0, column=1, sticky="w")
 
         ttk.Label(control, text="Bar sec:").grid(row=0, column=2, sticky="w", padx=(12, 8))
         ttk.Entry(control, textvariable=self.bar_sec_var, width=8).grid(row=0, column=3, sticky="w")
 
         ttk.Label(control, text="Max bars:").grid(row=0, column=4, sticky="w", padx=(12, 8))
-        ttk.Entry(control, textvariable=self.max_bars_var, width=8).grid(row=0, column=5, sticky="w")
+        ttk.Entry(control, textvariable=self.max_bars_var, width=8).grid(
+            row=0, column=5, sticky="w"
+        )
 
         ttk.Label(control, text="CEX Ref:").grid(row=0, column=6, sticky="w", padx=(12, 8))
-        ttk.Combobox(control, textvariable=self.cex_primary_var,
-                     values=["composite", "coinbase", "binance_us"],
-                     state="readonly", width=18).grid(row=0, column=7, sticky="ew")
+        ttk.Combobox(
+            control,
+            textvariable=self.cex_primary_var,
+            values=["composite", "coinbase", "binance_us"],
+            state="readonly",
+            width=18,
+        ).grid(row=0, column=7, sticky="ew")
 
         ttk.Label(control, text="Pool:").grid(row=1, column=0, sticky="w")
-        ttk.Entry(control, textvariable=self.pool_var).grid(row=1, column=1, columnspan=7, sticky="ew")
+        ttk.Entry(control, textvariable=self.pool_var).grid(
+            row=1, column=1, columnspan=7, sticky="ew"
+        )
 
         # buttons
         btns = ttk.Frame(control)
@@ -105,28 +130,42 @@ class DashboardView:
         price_frame = ttk.Frame(main)
         price_frame.grid(row=3, column=0, sticky="ew", pady=(10, 0))
 
-        self.cex_price_label = tk.Label(price_frame, text="---.--",
-                                        font=("JetBrains Mono", 16, "bold"),
-                                        bg="#0d1117", fg="#ffa657")
+        self.cex_price_label = tk.Label(
+            price_frame,
+            text="---.--",
+            font=("JetBrains Mono", 16, "bold"),
+            bg="#0d1117",
+            fg="#ffa657",
+        )
         self.cex_price_label.pack(side="left", padx=(8, 0))
 
-        self.price_label = tk.Label(price_frame, text="---.--",
-                                    font=("JetBrains Mono", 16, "bold"),
-                                    bg="#0d1117", fg="#7ee787")
+        self.price_label = tk.Label(
+            price_frame,
+            text="---.--",
+            font=("JetBrains Mono", 16, "bold"),
+            bg="#0d1117",
+            fg="#7ee787",
+        )
         self.price_label.pack(side="left", padx=(16, 0))
 
-        self.basis_label = tk.Label(price_frame, text="Basis: -- bps",
-                                    font=("JetBrains Mono", 12, "bold"),
-                                    bg="#0d1117", fg="#8b949e")
+        self.basis_label = tk.Label(
+            price_frame,
+            text="Basis: -- bps",
+            font=("JetBrains Mono", 12, "bold"),
+            bg="#0d1117",
+            fg="#8b949e",
+        )
         self.basis_label.pack(side="left", padx=(16, 0))
 
-        self.meta_label = tk.Label(price_frame, text="",
-                                   font=("JetBrains Mono", 10),
-                                   bg="#0d1117", fg="#8b949e")
+        self.meta_label = tk.Label(
+            price_frame, text="", font=("JetBrains Mono", 10), bg="#0d1117", fg="#8b949e"
+        )
         self.meta_label.pack(side="right")
 
         # chart container
-        chart_frame = ttk.LabelFrame(main, text="OHLC (bars) from Uniswap Swap Stream", padding="10")
+        chart_frame = ttk.LabelFrame(
+            main, text="OHLC (bars) from Uniswap Swap Stream", padding="10"
+        )
         chart_frame.grid(row=2, column=0, sticky="nsew")
         chart_frame.columnconfigure(0, weight=1)
         chart_frame.rowconfigure(0, weight=1)
@@ -155,4 +194,3 @@ class DashboardView:
 
     def set_status(self, text: str, color: str):
         self.status_indicator.config(text=text, fg=color)
-

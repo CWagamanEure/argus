@@ -1,10 +1,11 @@
-import threading, queue, time
+import threading, queue
 from datetime import datetime
 from collections import deque
 from adapters.cex_node import Quote
 from app.config import default_rpc_for_chain
 from app.state import DashboardState, compute_ref_mid
 from backend.engine import MarketEngine
+
 
 class DashboardController:
     def __init__(self, view):
@@ -56,7 +57,12 @@ class DashboardController:
         self.view.cex_price_label.config(text="---.--")
         self.view.basis_label.config(text="Basis: -- bps")
         self.view.meta_label.config(text="")
-        self.view.chart.draw(self.state.gui_candles, self.state.gui_cur, self.state.pair_label, self.state.total_candles)
+        self.view.chart.draw(
+            self.state.gui_candles,
+            self.state.gui_cur,
+            self.state.pair_label,
+            self.state.total_candles,
+        )
 
         self.stop_event.clear()
         self.streaming = True
@@ -83,7 +89,7 @@ class DashboardController:
         ref_mid, ref_venue = compute_ref_mid(self.state, ref_choice, max_age_s=3.0)
 
         if ref_mid is not None:
-            self.view.cex_price_label.config(text=f"{ref_mid:.2f} ({ref_venue})")
+            self.view.cex_price_label.config(text=f"{ref_mid:.4f} ({ref_venue})")
         else:
             self.view.cex_price_label.config(text="---.--")
 
@@ -109,9 +115,16 @@ class DashboardController:
 
                 elif t == "meta":
                     self.state.pair_label = f"{msg['sym0']}/{msg['sym1']}"
-                    self.view.meta_label.config(text=f"{self.state.pair_label}  dec0={msg['dec0']} dec1={msg['dec1']}")
+                    self.view.meta_label.config(
+                        text=f"{self.state.pair_label}  dec0={msg['dec0']} dec1={msg['dec1']}"
+                    )
                     self.view.set_status("● STREAMING", "#58a6ff")
-                    self.view.chart.draw(self.state.gui_candles, self.state.gui_cur, self.state.pair_label, self.state.total_candles)
+                    self.view.chart.draw(
+                        self.state.gui_candles,
+                        self.state.gui_cur,
+                        self.state.pair_label,
+                        self.state.total_candles,
+                    )
 
                 elif t == "snapshot":
                     self.state.gui_cur = msg.get("cur")
@@ -121,12 +134,17 @@ class DashboardController:
                         self.state.last_dex_px = float(p)
                         if ts is not None:
                             ts_str = datetime.fromtimestamp(int(ts)).strftime("%H:%M:%S")
-                            self.view.price_label.config(text=f"{p:,.2f} ({ts_str})")
+                            self.view.price_label.config(text=f"{p:,.4f} ({ts_str})")
                         else:
-                            self.view.price_label.config(text=f"{p:,.2f}")
+                            self.view.price_label.config(text=f"{p:,.4f}")
 
                     self._update_prices()
-                    self.view.chart.draw(self.state.gui_candles, self.state.gui_cur, self.state.pair_label, self.state.total_candles)
+                    self.view.chart.draw(
+                        self.state.gui_candles,
+                        self.state.gui_cur,
+                        self.state.pair_label,
+                        self.state.total_candles,
+                    )
 
                 elif t == "candle":
                     c = msg["candle"]
@@ -134,13 +152,24 @@ class DashboardController:
                     if self.state.gui_cur is not None and self.state.gui_cur.get("t") == c.get("t"):
                         self.state.gui_cur = None
                     self.state.gui_candles.append(c)
-                    self.view.chart.draw(self.state.gui_candles, self.state.gui_cur, self.state.pair_label, self.state.total_candles)
+                    self.view.chart.draw(
+                        self.state.gui_candles,
+                        self.state.gui_cur,
+                        self.state.pair_label,
+                        self.state.total_candles,
+                    )
 
                 elif t == "cex":
                     ex = msg.get("ex") or msg.get("venue")
                     if not ex:
                         continue
-                    q = Quote(ex=ex, bid=float(msg["bid"]), ask=float(msg["ask"]), mid=float(msg["mid"]), ts=float(msg["ts"]))
+                    q = Quote(
+                        ex=ex,
+                        bid=float(msg["bid"]),
+                        ask=float(msg["ask"]),
+                        mid=float(msg["mid"]),
+                        ts=float(msg["ts"]),
+                    )
                     self.state.cex_quotes[ex] = q
                     self._update_prices()
 
@@ -161,4 +190,3 @@ class DashboardController:
         except Exception:
             pass
         self.view.root.destroy()
-
