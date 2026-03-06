@@ -22,6 +22,7 @@ class DashboardView:
         self.bar_sec_var = tk.StringVar(value="5")
         self.max_bars_var = tk.StringVar(value="30")
         self.cex_primary_var = tk.StringVar(value="composite")
+        self.hmm_candles_var = tk.StringVar(value="60")
 
         self._build_ui()
         self._build_chart()
@@ -123,8 +124,14 @@ class DashboardView:
         btns.grid(row=0, column=9, rowspan=2, sticky="e", padx=(12, 0))
         self.start_btn = ttk.Button(btns, text="▶ Start")
         self.stop_btn = ttk.Button(btns, text="■ Stop", style="Accent.TButton", state="disabled")
+        self.hmm_apply_btn = ttk.Button(btns, text="Apply HMM")
+        self.hmm_label = ttk.Label(btns, text="HMM warmup:")
+        self.hmm_entry = ttk.Entry(btns, textvariable=self.hmm_candles_var, width=8)
         self.start_btn.pack(side="top", fill="x", pady=(0, 6))
         self.stop_btn.pack(side="top", fill="x")
+        self.hmm_label.pack(side="top", anchor="e", pady=(10, 2))
+        self.hmm_entry.pack(side="top", fill="x")
+        self.hmm_apply_btn.pack(side="top", fill="x", pady=(6, 0))
 
         # labels
         price_frame = ttk.Frame(main)

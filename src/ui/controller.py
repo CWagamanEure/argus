@@ -22,6 +22,7 @@ class DashboardController:
         # wire buttons
         self.view.start_btn.config(command=self.start_stream)
         self.view.stop_btn.config(command=self.stop_stream)
+        self.view.hmm_apply_btn.config(command=self.apply_hmm_warmup)
 
         # poll loop
         self.view.root.after(50, self.poll_ui_queue)
@@ -51,6 +52,9 @@ class DashboardController:
             self.view.show_error("Bad Inputs", "Bar sec / Max bars must be positive integers.")
             return
 
+        if not self.apply_hmm_warmup(show_feedback=False):
+            return
+
         # reset state
         self.state = DashboardState(max_bars=max_bars, gui_candles=deque(maxlen=max_bars))
         self.view.price_label.config(text="---.--")
@@ -74,6 +78,20 @@ class DashboardController:
             target=self.engine.run, args=(wss, chain, pool, bar_sec), daemon=True
         )
         self.backend_thread.start()
+
+    def apply_hmm_warmup(self, show_feedback: bool = True) -> bool:
+        try:
+            warmup = int(self.view.hmm_candles_var.get().strip())
+            if warmup <= 0:
+                raise ValueError
+        except Exception:
+            self.view.show_error("Bad HMM Warmup", "HMM warmup candles must be a positive integer.")
+            return False
+
+        self.engine.set_calibrate_after(warmup)
+        if show_feedback:
+            self.view.set_status(f"● HMM warmup set to {warmup}", "#8b949e")
+        return True
 
     def stop_stream(self):
         if not self.streaming:

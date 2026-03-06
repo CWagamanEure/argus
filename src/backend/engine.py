@@ -16,6 +16,10 @@ class MarketEngine:
     def __init__(self, ui_queue, stop_event):
         self.ui_queue = ui_queue
         self.stop_event = stop_event
+        self.calibrate_after = 60
+
+    def set_calibrate_after(self, candles: int):
+        self.calibrate_after = max(1, int(candles))
 
     def run(self, wss: str, chain: str, pool: str, bar_sec: int):
         asyncio.run(self._main(wss, chain, pool, bar_sec))
@@ -91,9 +95,6 @@ class MarketEngine:
         hmm = HMMRegime(n_states=3, sticky=0.97)
         # Historic vol queue
         vol_hist = deque(maxlen=600)
-        # number of candles to calibrate after
-        CALIBRATE_AFTER = 60
-
         lock = asyncio.Lock()
         last_px = None
         last_trade_ts = None
@@ -189,8 +190,9 @@ class MarketEngine:
 
                     vol = bar_vol_feature(closed)
                     vol_hist.append(vol)
-                    if (not hmm.calibrated) and (len(vol_hist) >= CALIBRATE_AFTER):
-                        hmm.calibrate(list(vol_hist))
+                    calibrate_after = max(1, int(self.calibrate_after))
+                    if (not hmm.calibrated) and (len(vol_hist) >= calibrate_after):
+                        hmm.calibrate(list(vol_hist), min_points=calibrate_after)
                     if hmm.calibrated:
                         regime, probs = hmm.update(vol)
                     else:

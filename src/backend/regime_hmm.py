@@ -30,10 +30,11 @@ class HMMRegime:
 
         self.bg_colors = ["#2ea043", "#d29922", "#f85149"]
 
-    def calibrate(self, vols):
+    def calibrate(self, vols, min_points=None):
         vols = np.asarray(vols, dtype=float)
         vols = vols[np.isfinite(vols)]
-        if vols.size < self.n_states * 10:
+        needed = self.n_states * 10 if min_points is None else max(1, int(min_points))
+        if vols.size < needed:
             return  # waiting on data
 
         vols_sorted = np.sort(vols)

@@ -9,6 +9,12 @@ def test_calibrate_waits_for_enough_data():
     assert hmm.calibrated is False
 
 
+def test_calibrate_respects_explicit_min_points():
+    hmm = HMMRegime(n_states=3)
+    hmm.calibrate([0.01] * 10, min_points=10)
+    assert hmm.calibrated is True
+
+
 def test_calibrate_and_update_outputs_valid_probs():
     hmm = HMMRegime(n_states=3)
     vols = np.linspace(0.001, 0.03, 90)
